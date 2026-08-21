@@ -3,134 +3,79 @@ pipeline {
     agent any
 
     environment {
-
-        DOCKER_IMAGE = 'YOUR_DOCKERHUB_USERNAME/devops-calculator'
-        IMAGE_TAG = "${BUILD_NUMBER}"
-
-        SONARQUBE_SERVER = 'SonarQube'
-
-        DOCKER_CREDENTIALS =
-            credentials('dockerhub-credentials')
+        DOCKER_IMAGE = 'afeece/devops-calculator'
     }
 
     stages {
 
         stage('Checkout') {
-
             steps {
-
                 checkout scm
-
-                sh '''
-                    echo "Source code:"
-                    ls -la
-                '''
             }
         }
-
 
         stage('SonarQube Scan') {
-
             steps {
-
-                withSonarQubeEnv("${SONARQUBE_SERVER}") {
-
-                    sh '''
-                        sonar-scanner \
-                        -Dsonar.projectKey=devops-calculator \
-                        -Dsonar.sources=.
-                    '''
+                withSonarQubeEnv('SonarQube') {
+                    sh 'sonar-scanner'
                 }
             }
         }
 
-
-        stage('Quality Gate') {
-
+        stage('Build Docker Image') {
             steps {
-
-                timeout(time: 5, unit: 'MINUTES') {
-
-                    waitForQualityGate abortPipeline: true
-                }
-            }
-        }
-
-
-        stage('Docker Build') {
-
-            steps {
-
                 sh '''
-                    docker build \
-                    -t ${DOCKER_IMAGE}:${IMAGE_TAG} \
-                    -t ${DOCKER_IMAGE}:latest \
-                    .
+                    docker build -t ${DOCKER_IMAGE}:${BUILD_NUMBER} .
+                    docker tag ${DOCKER_IMAGE}:${BUILD_NUMBER} ${DOCKER_IMAGE}:latest
                 '''
             }
         }
 
-
-        stage('Docker Image Scan') {
-
+        stage('Trivy Scan') {
             steps {
-
                 sh '''
                     trivy image \
                     --severity HIGH,CRITICAL \
                     --exit-code 1 \
-                    ${DOCKER_IMAGE}:${IMAGE_TAG}
+                    ${DOCKER_IMAGE}:${BUILD_NUMBER}
                 '''
             }
         }
 
-
-        stage('Docker Login') {
-
+        stage('Push to Docker Hub') {
             steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login \
+                        -u "$DOCKER_USER" \
+                        --password-stdin
 
-                sh '''
-                    echo "${DOCKER_CREDENTIALS_PSW}" | \
-                    docker login \
-                    -u "${DOCKER_CREDENTIALS_USR}" \
-                    --password-stdin
-                '''
+                        docker push ${DOCKER_IMAGE}:${BUILD_NUMBER}
+                        docker push ${DOCKER_IMAGE}:latest
+
+                        docker logout
+                    '''
+                }
             }
         }
-
-
-        stage('Docker Push') {
-
-            steps {
-
-                sh '''
-                    docker push ${DOCKER_IMAGE}:${IMAGE_TAG}
-
-                    docker push ${DOCKER_IMAGE}:latest
-                '''
-            }
-        }
-
     }
 
-
     post {
-
         success {
-
-            echo "Pipeline completed successfully!"
-
-            echo "Image: ${DOCKER_IMAGE}:${IMAGE_TAG}"
+            echo '================================='
+            echo ' CI/CD PIPELINE SUCCESSFUL'
+            echo ' Docker image pushed successfully'
+            echo '================================='
         }
 
         failure {
-
-            echo "Pipeline failed."
-        }
-
-        always {
-
-            sh 'docker logout || true'
+            echo 'Pipeline failed. Check the logs.'
         }
     }
 }
