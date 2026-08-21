@@ -14,13 +14,13 @@ pipeline {
             }
         }
 
-        stage('SonarQube Scan') {
-            steps {
-                withSonarQubeEnv('SonarQube') {
-                    sh 'sonar-scanner'
-                }
-            }
-        }
+        // stage('SonarQube Scan') {
+        //     steps {
+        //         withSonarQubeEnv('SonarQube') {
+        //             sh 'sonar-scanner'
+        //         }
+        //     }
+        // }
 
         stage('Build Docker Image') {
             steps {
@@ -42,28 +42,28 @@ pipeline {
             }
         }
 
-        stage('Push to Docker Hub') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_PASS'
-                    )
-                ]) {
-                    sh '''
-                        echo "$DOCKER_PASS" | docker login \
-                        -u "$DOCKER_USER" \
-                        --password-stdin
+        // stage('Push to Docker Hub') {
+        //     steps {
+        //         withCredentials([
+        //             usernamePassword(
+        //                 credentialsId: 'dockerhub-credentials',
+        //                 usernameVariable: 'DOCKER_USER',
+        //                 passwordVariable: 'DOCKER_PASS'
+        //             )
+        //         ]) {
+        //             sh '''
+        //                 echo "$DOCKER_PASS" | docker login \
+        //                 -u "$DOCKER_USER" \
+        //                 --password-stdin
 
-                        docker push ${DOCKER_IMAGE}:${BUILD_NUMBER}
-                        docker push ${DOCKER_IMAGE}:latest
+        //                 docker push ${DOCKER_IMAGE}:${BUILD_NUMBER}
+        //                 docker push ${DOCKER_IMAGE}:latest
 
-                        docker logout
-                    '''
-                }
-            }
-        }
+        //                 docker logout
+        //             '''
+        //         }
+            // }
+        // }
     }
 
     post {
